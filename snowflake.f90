@@ -8,10 +8,10 @@ program snowflake
     logical, allocatable, dimension(:,:) :: flake   ! the actual snowflake
 
     ! parameters
-    real(8) :: beta, kappa, mu, theta, alpha, gamma, sigma
+    real(8) :: beta, kappa, mu, theta, alpha, gamma
     real(8) :: rho
     integer :: radius           ! number of cells from centre
-    integer :: num_steps        ! how many simulation steps to run
+    integer :: steps            ! how many simulation steps to run
     integer :: flake_radius     ! how big is the snowflake already?
 
     integer :: t                ! epoch counter
@@ -35,15 +35,13 @@ program snowflake
 
     flake_radius = 1
 
-    do t = 1, num_steps
+    do t = 1, steps
         call diffusion()
         call freezing()
         call attachment()
         call melting()
-        ! call noise(radius, diff, sigma)
 
         if (flake_radius > 4 * radius / 3) then
-            print '("#epochs: ", i0)', t
             exit
         end if
     end do
@@ -51,38 +49,31 @@ program snowflake
     call print_flake()
 contains
     subroutine parse_args()
-        character(len=32) :: arg
-        integer :: argc
-        integer :: i
+        use, intrinsic :: iso_fortran_env, only: stderr => error_unit
+        character(len=128) :: file_path
+        integer :: rc, fu
 
-        real(8), dimension(8) :: arg_helper
+        namelist /PARAMS/ beta, kappa, mu, theta, alpha, gamma, rho, radius, steps
 
-        argc = command_argument_count ()
-
-        if (argc /= 10) then
+        if (command_argument_count () /= 1) then
             print '("too few arguments")'
             call exit (-1)
         end if 
 
-        do i = 1,8
-            call get_command_argument(i, arg)
-            read(arg, *) arg_helper(i)
-        end do
+        call get_command_argument(1, file_path)
 
-        beta    = arg_helper(1)
-        kappa   = arg_helper(2)
-        mu      = arg_helper(3)
-        theta   = arg_helper(4)
-        alpha   = arg_helper(5)
-        gamma   = arg_helper(6)
-        sigma   = arg_helper(7)
-        rho     = arg_helper(8)
+        ! Check whether file exists.
+        inquire (file=file_path, iostat=rc)
 
-        call get_command_argument(9, arg)
-        read (arg, *) radius
+        if (rc /= 0) then
+            write (stderr, '("Error: input file ", a, " does not exist")') file_path
+            return
+        end if
 
-        call get_command_argument(10, arg)
-        read (arg, *) num_steps
+        open (action='read', file=file_path, iostat=rc, newunit=fu)
+        read (nml=PARAMS, iostat=rc, unit=fu)
+
+        close (fu)
 
         write(*, '("#beta:   ", f0.5)') beta
         write(*, '("#kappa:  ", f0.5)') kappa
@@ -90,10 +81,9 @@ contains
         write(*, '("#theta:  ", f0.5)') theta
         write(*, '("#alpha:  ", f0.5)') alpha
         write(*, '("#gamma:  ", f0.5)') gamma
-        write(*, '("#sigma:  ", f0.5)') sigma
         write(*, '("#rho:    ", f0.5)') rho
         write(*, '("#radius: ", i0)') radius
-        write(*, '("#steps:  ", i0)') num_steps
+        write(*, '("#steps:  ", i0)') steps
     end subroutine parse_args
 
     subroutine print_flake()
@@ -213,7 +203,7 @@ contains
         real(8), dimension(6) :: neighbours
         integer :: c
         real(8) :: difm
-        integer :: i, j, k
+        integer :: i, j
 
         flake_ = flake
 

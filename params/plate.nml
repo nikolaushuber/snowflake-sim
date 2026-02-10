@@ -1,0 +1,11 @@
+&PARAMS
+  beta   = 1.09
+  kappa  = 0.003
+  mu     = 0.12
+  theta  = 0.09
+  alpha  = 0.02
+  gamma  = 0.000001
+  rho    = 0.37
+  radius = 250
+  steps  = 7000
+/
