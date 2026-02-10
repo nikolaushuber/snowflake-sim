@@ -32,7 +32,9 @@ program snowflake
     flake (0,0) = .true.
     cryst (0,0) = 1.0
 
-    flake_radius = 1
+    !@ invariant snowflake_site:
+    !@  forall -radius <= i,j <= radius . 
+    !@      flake(i,j) => (diff(i,j) == 0.0 .and. bound(i,j) == 0.0)
 
     do t = 1, steps
         call diffusion(radius, diff, flake)
@@ -101,6 +103,8 @@ contains
     end subroutine print_flake
 end program snowflake
 
+!@ ensure mass_conservation:
+!@      sum($old(diff)) == sum(diff)
 subroutine diffusion(r, diff, flake)
     implicit none
     
@@ -109,78 +113,78 @@ subroutine diffusion(r, diff, flake)
     logical, dimension(-r:r, -r:r), intent(in) :: flake
 
     real(8), dimension(-r:r, -r:r) :: diff_
-        integer :: i, j
+    integer :: i, j
 
-        logical, dimension(6) :: flake_neighbours
-        real(8), dimension(6) :: neighbours
+    logical, dimension(6) :: flake_neighbours
+    real(8), dimension(6) :: neighbours
 
-        diff_ = 0.0
+    diff_ = 0.0
 
     do i = -r, r
         do j = -r, r
             call flake_nearest(i, j, r, flake, flake_neighbours)
             call nearest(i, j, r, diff, neighbours)
 
-                if (.not. flake(i,j)) then
-                    diff_(i,j) = (1.0 + count(flake_neighbours)) * diff(i,j) / 7.0 &
-                    + sum (neighbours, mask=(.not. flake_neighbours)) / 7.0
-                end if
-            end do
+            if (.not. flake(i,j)) then
+                diff_(i,j) = (1.0 + count(flake_neighbours)) * diff(i,j) / 7.0 &
+                + sum (neighbours, mask=(.not. flake_neighbours)) / 7.0
+            end if
         end do
+    end do
 
-        diff = diff_
-    end subroutine diffusion
+    diff = diff_
+end subroutine diffusion
 
 subroutine nearest(i, j, r, field, out)
     implicit none 
     
     integer, intent(in) :: i, j, r
     real(8), dimension(-r:r, -r:r), intent(in) :: field
-        real(8), dimension(6), intent(out) :: out
-        
-        integer :: id, iu, jl, jr
+    real(8), dimension(6), intent(out) :: out
+    
+    integer :: id, iu, jl, jr
 
-        id = i - 1
+    id = i - 1
     if (id < -r) id = r
-        iu = i + 1
+    iu = i + 1
     if (iu > r) iu = -r
-        jr = j + 1
+    jr = j + 1
     if (jr > r) jr = -r
-        jl = j - 1
+    jl = j - 1
     if (jl < -r) jl = r
 
-        out(1) = field(iu, j)
-        out(2) = field(iu, jr)
-        out(3) = field(i,  jr)
-        out(4) = field(id, j)
-        out(5) = field(id, jl)
-        out(6) = field(i,  jl)
-    end subroutine nearest
+    out(1) = field(iu, j)
+    out(2) = field(iu, jr)
+    out(3) = field(i,  jr)
+    out(4) = field(id, j)
+    out(5) = field(id, jl)
+    out(6) = field(i,  jl)
+end subroutine nearest
 
-    !   (i+1, j-1) (i+1, j) (i+1, j+1) 
-    !   (i,   j-1) (i,   j) (i,   j+1)
-    !   (i-1, j-1) (i-1, j) (i-1, j+1)
+!   (i+1, j-1) (i+1, j) (i+1, j+1) 
+!   (i,   j-1) (i,   j) (i,   j+1)
+!   (i-1, j-1) (i-1, j) (i-1, j+1)
 subroutine flake_nearest(i, j, r, flake, out)
     implicit none
 
     integer, intent(in) :: i, j, r
     logical, dimension(-r:r, -r:r), intent(in) :: flake
-        logical, dimension(6), intent(out) :: out
-        
-        integer :: id, iu, jl, jr
+    logical, dimension(6), intent(out) :: out
+    
+    integer :: id, iu, jl, jr
 
-        id = i - 1
-        iu = i + 1
-        jr = j + 1
-        jl = j - 1
+    id = i - 1
+    iu = i + 1
+    jr = j + 1
+    jl = j - 1
 
-        out(1) = flake(iu, j)
-        out(2) = flake(iu, jr)
-        out(3) = flake(i,  jr)
-        out(4) = flake(id, j)
-        out(5) = flake(id, jl)
-        out(6) = flake(i,  jl)
-    end subroutine flake_nearest
+    out(1) = flake(iu, j)
+    out(2) = flake(iu, jr)
+    out(3) = flake(i,  jr)
+    out(4) = flake(id, j)
+    out(5) = flake(id, jl)
+    out(6) = flake(i,  jl)
+end subroutine flake_nearest
 
 subroutine freezing(kappa, r, flake, diff, bound, cryst)
     implicit none
@@ -190,25 +194,27 @@ subroutine freezing(kappa, r, flake, diff, bound, cryst)
     logical, dimension(-r:r, -r:r), intent(in) :: flake
     real(8), dimension(-r:r, -r:r), intent(inout) :: diff, bound, cryst
 
-        integer :: i, j
+    integer :: i, j
 
-        logical, dimension(6) :: neighbours
+    logical, dimension(6) :: neighbours
 
     do i = -r, r
         do j = -r, r
-                if (.not. flake(i, j)) then
+            if (.not. flake(i, j)) then
                 call flake_nearest(i, j, r, flake, neighbours)
 
-                    if (any (neighbours)) then
-                        bound(i,j) = bound(i,j) + (1.0 - kappa) * diff(i,j)
-                        cryst(i,j) = cryst(i,j) + kappa * diff(i,j)
-                        diff(i,j) = 0.0
-                    end if
+                if (any (neighbours)) then
+                    bound(i,j) = bound(i,j) + (1.0 - kappa) * diff(i,j)
+                    cryst(i,j) = cryst(i,j) + kappa * diff(i,j)
+                    diff(i,j) = 0.0
                 end if
-            end do
+            end if
         end do
-    end subroutine freezing
+    end do
+end subroutine freezing
 
+!@ ensure crystal_growth:
+!@      count(flake) >= count($old(flake))
 subroutine attachment(beta, theta, alpha, r, flake, diff, bound, cryst)
     implicit none
     
@@ -218,75 +224,75 @@ subroutine attachment(beta, theta, alpha, r, flake, diff, bound, cryst)
     real(8), dimension(-r:r, -r:r), intent(inout) :: diff, bound, cryst
 
     logical, dimension(-r:r, -r:r) :: flake_
-        logical, dimension(6) :: flake_neighbours
-        real(8), dimension(6) :: neighbours
-        integer :: c
-        real(8) :: difm
-        integer :: i, j
+    logical, dimension(6) :: flake_neighbours
+    real(8), dimension(6) :: neighbours
+    integer :: c
+    real(8) :: difm
+    integer :: i, j
 
-        flake_ = flake
+    flake_ = flake
 
     do i = -r, r
         do j = -r, r
-                if (.not. flake(i,j)) then
+            if (.not. flake(i,j)) then
                 call flake_nearest (i, j, r, flake, flake_neighbours)
                 call nearest(i, j, r, diff, neighbours)
-                    c = count (flake_neighbours)
+                c = count (flake_neighbours)
 
-                    if (c == 1 .or. c == 2) then
-                        if ( bound(i,j) >= beta ) then
-                            flake_(i,j) = .true.
-                        end if
-                    end if
-
-                    if (c == 3) then
-                        difm = diff(i,j) + sum(neighbours, mask=(.not. flake_neighbours))
-
-                        if (difm < theta .and. bound(i,j) >= alpha) then
-                            flake_(i,j) = .true.
-                        end if
-                    end if
-
-                    if (c >= 4) then
+                if (c == 1 .or. c == 2) then
+                    if ( bound(i,j) >= beta ) then
                         flake_(i,j) = .true.
                     end if
                 end if
-            end do
+
+                if (c == 3) then
+                    difm = diff(i,j) + sum(neighbours, mask=(.not. flake_neighbours))
+
+                    if (difm < theta .and. bound(i,j) >= alpha) then
+                        flake_(i,j) = .true.
+                    end if
+                end if
+
+                if (c >= 4) then
+                    flake_(i,j) = .true.
+                end if
+            end if
         end do
+    end do
 
     do i = -r, r
         do j = -r, r
-                if (flake(i,j) .neqv. flake_(i,j)) then
-                    flake(i,j) = flake_(i,j)
-                    cryst(i,j) = cryst (i,j) + bound(i,j)
-                    bound(i,j) = 0.0
-                end if
-            end do
+            if (flake(i,j) .neqv. flake_(i,j)) then
+                flake(i,j) = flake_(i,j)
+                cryst(i,j) = cryst (i,j) + bound(i,j)
+                bound(i,j) = 0.0
+            end if
         end do
-    end subroutine attachment
+    end do
+end subroutine attachment
 
 subroutine melting(gamma, mu, r, flake, diff, bound, cryst)
     implicit none
 
     real(8), intent(in) :: gamma, mu
     integer, intent(in) :: r
-    logical, dimension(-r:r, -r:r), intent(inout) :: flake
+    logical, dimension(-r:r, -r:r), intent(in) :: flake
     real(8), dimension(-r:r, -r:r), intent(inout) :: diff, bound, cryst
 
-        integer :: i, j
-        logical, dimension(6) :: flake_neighbours
+    integer :: i, j
+    logical, dimension(6) :: flake_neighbours
 
     do i = -r, r
         do j = -r, r
-                if (.not. flake(i,j)) then
+            if (.not. flake(i,j)) then
                 call flake_nearest (i, j, r, flake, flake_neighbours)
 
-                    if (any(flake_neighbours)) then
-                        diff(i,j) = diff(i,j) + (bound(i,j) * mu + cryst(i,j) * gamma)
-                        bound(i,j) = (1.0 - mu) * bound(i,j)
-                        cryst(i,j) = (1.0 - gamma) * cryst(i,j)
-                    end if 
-                end if
-            end do
+                if (any(flake_neighbours)) then
+                    diff(i,j) = diff(i,j) + (bound(i,j) * mu + cryst(i,j) * gamma)
+                    bound(i,j) = (1.0 - mu) * bound(i,j)
+                    cryst(i,j) = (1.0 - gamma) * cryst(i,j)
+                end if 
+            end if
         end do
-    end subroutine
+    end do
+end subroutine
