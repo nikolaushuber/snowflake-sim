@@ -39,4 +39,8 @@ snowflake_colour_map = LinearSegmentedColormap(
 fig, ax = plt.subplots(1, 1, figsize=(10,10))
 ax.imshow(trans_data, cmap=snowflake_colour_map)
 ax.set_axis_off()
-plt.show()
+
+if len(sys.argv) == 3:
+    plt.savefig(sys.argv[2])
+else:
+    plt.show()
